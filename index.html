@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Drag & Drop Matching Game</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(145deg, #f9a8d4, #c084fc, #818cf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    #app {
+      width: 100%;
+      max-width: 460px; /* phone-width on mobile, centered on desktop */
+    }
+
+    /* ---- GAME SCREEN ---- */
+    #game-screen {
+      background: rgba(255,255,255,0.14);
+      backdrop-filter: blur(10px);
+      border-radius: 28px;
+      padding: 1.4rem 1.2rem 1.8rem;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+    }
+
+    /* Stars */
+    #stars {
+      display: flex;
+      justify-content: center;
+      gap: clamp(6px, 2vw, 14px);
+      margin-bottom: 12px;
+    }
+    .star {
+      font-size: clamp(24px, 6vw, 34px);
+      transition: transform 0.3s;
+      filter: grayscale(1) opacity(0.35);
+    }
+    .star.lit {
+      filter: none;
+      animation: starPop 0.4s ease forwards;
+    }
+    @keyframes starPop {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.55); }
+      100% { transform: scale(1.2); }
+    }
+
+    #game-title {
+      text-align: center;
+      font-size: clamp(14px, 3.5vw, 18px);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      margin-bottom: 14px;
+    }
+
+    /* Rows */
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(8px, 2.5vw, 16px);
+      margin-bottom: clamp(7px, 2vw, 12px);
+    }
+
+    /* Image cards */
+    .img-card {
+      width: clamp(72px, 18vw, 100px);
+      height: clamp(72px, 18vw, 100px);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      overflow: hidden;
+      transition: transform 0.15s;
+    }
+    .img-card img {
+      width: 85%;
+      height: 85%;
+      object-fit: contain;
+    }
+    .img-card.correct {
+      outline: 3px solid #22c55e;
+      background: rgba(255,255,255,0.3) !important;
+    }
+    .img-card.wrong-flash {
+      animation: wflash 0.4s;
+    }
+    @keyframes wflash {
+      0%,100% { transform: scale(1); }
+      50%      { transform: scale(0.92) rotate(-4deg); outline: 3px solid #ef4444; }
+    }
+
+    /* Drop zones */
+    .drop-zone {
+      width: clamp(110px, 28vw, 150px);
+      height: clamp(42px, 10vw, 52px);
+      border-radius: 50px;
+      border: 2.5px dashed rgba(255,255,255,0.6);
+      background: rgba(255,255,255,0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(12px, 3vw, 15px);
+      font-weight: 900;
+      color: rgba(255,255,255,0.55);
+      transition: background 0.15s, border-color 0.15s;
+      cursor: default;
+    }
+    .drop-zone.over {
+      background: rgba(255,255,255,0.38);
+      border-color: #fff;
+      border-style: solid;
+    }
+    .drop-zone.matched {
+      background: rgba(255,255,255,0.92);
+      border: 2.5px solid #22c55e;
+      color: #16a34a;
+    }
+
+    /* Word chips tray */
+    #word-tray {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: clamp(7px, 2vw, 12px);
+      padding: clamp(10px, 3vw, 16px) 0.5rem 0;
+    }
+    .word-chip {
+      padding: clamp(8px, 2vw, 11px) clamp(14px, 4vw, 22px);
+      border-radius: 50px;
+      font-size: clamp(13px, 3.5vw, 16px);
+      font-weight: 900;
+      color: #fff;
+      cursor: grab;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.22);
+      user-select: none;
+      touch-action: none;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .word-chip:active { cursor: grabbing; }
+    .word-chip.used { opacity: 0.28; pointer-events: none; }
+    .word-chip.dragging { opacity: 0.4; }
+
+    /* Floating drag clone */
+    #drag-clone {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      padding: 10px 20px;
+      border-radius: 50px;
+      font-family: 'Nunito', sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+      color: #fff;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.3);
+      transform: translate(-50%, -50%);
+      display: none;
+      white-space: nowrap;
+    }
+
+    /* ---- WIN SCREEN ---- */
+    #win-screen {
+      display: none;
+      background: rgba(255,255,255,0.14);
+      backdrop-filter: blur(10px);
+      border-radius: 28px;
+      padding: 2.5rem 1.5rem;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      min-height: 380px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    #win-screen.show { display: flex; }
+
+    #win-emoji { font-size: clamp(40px, 10vw, 56px); margin-bottom: 8px; }
+    #win-title {
+      font-size: clamp(38px, 10vw, 52px);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 4px 16px rgba(0,0,0,0.25);
+      margin-bottom: 10px;
+    }
+    #win-stars {
+      font-size: clamp(28px, 7vw, 38px);
+      letter-spacing: 4px;
+      margin-bottom: 10px;
+    }
+    #win-msg {
+      font-size: clamp(17px, 4.5vw, 22px);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      margin-bottom: 28px;
+    }
+    #play-again {
+      padding: clamp(12px, 3vw, 16px) clamp(28px, 8vw, 44px);
+      border-radius: 50px;
+      border: none;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #fff;
+      font-family: 'Nunito', sans-serif;
+      font-size: clamp(16px, 4vw, 20px);
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      transition: transform 0.1s;
+      position: relative;
+      z-index: 10;
+    }
+    #play-again:hover { transform: scale(1.06); }
+
+    /* Confetti */
+    .cp {
+      position: absolute;
+      border-radius: 2px;
+      animation: fall linear forwards;
+      pointer-events: none;
+    }
+    @keyframes fall {
+      0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(700px) rotate(720deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen">
+    <div id="stars"></div>
+    <div id="game-title">Drag the word to match the picture!</div>
+    <div id="rows-wrap"></div>
+    <div id="word-tray"></div>
+  </div>
+
+  <!-- WIN SCREEN -->
+  <div id="win-screen">
+    <div id="win-emoji">🎉 🎊</div>
+    <div id="win-title">YOU WON!</div>
+    <div id="win-stars">⭐⭐⭐⭐⭐</div>
+    <div id="win-msg">Amazing Job! 🌟</div>
+    <button id="play-again" onclick="initGame()">↺ Play Again!</button>
+  </div>
+
+</div>
+
+<div id="drag-clone"></div>
+
+<script>
+var ITEMS = [
+  { word:'bee',       img:'Bee.png',       color:'linear-gradient(135deg,#fef9c3,#fef08a)', chip:'#f59e0b' },
+  { word:'bird',      img:'Bird.png',      color:'linear-gradient(135deg,#dbeafe,#bfdbfe)', chip:'#3b82f6' },
+  { word:'butterfly', img:'Butterfly.png', color:'linear-gradient(135deg,#f3e8ff,#e9d5ff)', chip:'#a855f7' },
+  { word:'cloud',     img:'Cloud.png',     color:'linear-gradient(135deg,#e0f2fe,#bae6fd)', chip:'#60a5fa' },
+  { word:'flower',    img:'Flower.png',    color:'linear-gradient(135deg,#ffe4e6,#fecdd3)', chip:'#f43f5e' }
+];
+
+var matched = 0;
+var dragItem = null;
+var dragClone = document.getElementById('drag-clone');
+
+/* ---- SOUNDS ---- */
+function playCorrect() {
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [523,659,784].forEach(function(f,i){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.frequency.value=f;
+      g.gain.setValueAtTime(0.28,ctx.currentTime+i*0.13);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+i*0.13+0.28);
+      o.start(ctx.currentTime+i*0.13);
+      o.stop(ctx.currentTime+i*0.13+0.28);
+    });
+  } catch(e){}
+}
+
+function playWrong() {
+  try {
+    var ctx=new(window.AudioContext||window.webkitAudioContext)();
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sawtooth';o.connect(g);g.connect(ctx.destination);
+    o.frequency.setValueAtTime(220,ctx.currentTime);
+    o.frequency.setValueAtTime(170,ctx.currentTime+0.18);
+    g.gain.setValueAtTime(0.2,ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.38);
+    o.start();o.stop(ctx.currentTime+0.38);
+  } catch(e){}
+}
+
+function playWin() {
+  try {
+    var ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [523,587,659,698,784,880].forEach(function(f,i){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.frequency.value=f;
+      g.gain.setValueAtTime(0.22,ctx.currentTime+i*0.12);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+i*0.12+0.28);
+      o.start(ctx.currentTime+i*0.12);
+      o.stop(ctx.currentTime+i*0.12+0.28);
+    });
+  } catch(e){}
+}
+
+/* ---- HELPERS ---- */
+function shuffle(arr){
+  var a=arr.slice();
+  for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
+  return a;
+}
+function moveDragClone(x,y){
+  dragClone.style.left=x+'px';
+  dragClone.style.top=y+'px';
+}
+
+/* ---- INIT ---- */
+function initGame() {
+  matched=0; dragItem=null;
+  dragClone.style.display='none';
+  document.getElementById('win-screen').classList.remove('show');
+  document.getElementById('game-screen').style.display='block';
+
+  // Stars
+  var starsEl=document.getElementById('stars');
+  starsEl.innerHTML='';
+  for(var i=0;i<5;i++){
+    var s=document.createElement('span');
+    s.className='star';s.textContent='⭐';
+    starsEl.appendChild(s);
+  }
+
+  // Rows
+  var wrap=document.getElementById('rows-wrap');
+  wrap.innerHTML='';
+  shuffle(ITEMS).forEach(function(item){
+    var row=document.createElement('div');
+    row.className='row';
+
+    var imgCard=document.createElement('div');
+    imgCard.className='img-card';
+    imgCard.style.background=item.color;
+    imgCard.dataset.word=item.word;
+    var img=document.createElement('img');
+    img.src=item.img;
+    img.alt=item.word;
+    imgCard.appendChild(img);
+
+    var dz=document.createElement('div');
+    dz.className='drop-zone';
+    dz.dataset.word=item.word;
+    dz.textContent='drop here';
+    setupDropZone(dz);
+
+    row.appendChild(imgCard);
+    row.appendChild(dz);
+    wrap.appendChild(row);
+  });
+
+  // Word chips
+  var tray=document.getElementById('word-tray');
+  tray.innerHTML='';
+  shuffle(ITEMS).forEach(function(item){
+    var chip=document.createElement('div');
+    chip.className='word-chip';
+    chip.style.background=item.chip;
+    chip.textContent=item.word;
+    chip.dataset.word=item.word;
+    setupChip(chip);
+    tray.appendChild(chip);
+  });
+}
+
+/* ---- DRAG ---- */
+function setupChip(chip){
+  chip.addEventListener('mousedown',function(e){
+    if(chip.classList.contains('used'))return;
+    startDrag(chip,e.clientX,e.clientY);
+    e.preventDefault();
+  });
+  chip.addEventListener('touchstart',function(e){
+    if(chip.classList.contains('used'))return;
+    var t=e.touches[0];
+    startDrag(chip,t.clientX,t.clientY);
+    e.preventDefault();
+  },{passive:false});
+}
+
+function startDrag(chip,x,y){
+  dragItem=chip.dataset.word;
+  dragClone.textContent=chip.dataset.word;
+  dragClone.style.background=chip.style.background;
+  dragClone.style.display='block';
+  moveDragClone(x,y);
+  chip.classList.add('dragging');
+}
+
+document.addEventListener('mousemove',function(e){if(dragItem)moveDragClone(e.clientX,e.clientY);});
+document.addEventListener('touchmove',function(e){
+  if(dragItem){var t=e.touches[0];moveDragClone(t.clientX,t.clientY);e.preventDefault();}
+},{passive:false});
+
+document.addEventListener('mouseup',function(e){
+  if(!dragItem)return;
+  dragClone.style.display='none';
+  document.querySelectorAll('.word-chip.dragging').forEach(function(c){c.classList.remove('dragging');});
+  handleDrop(document.elementFromPoint(e.clientX,e.clientY));
+  dragItem=null;
+});
+document.addEventListener('touchend',function(e){
+  if(!dragItem)return;
+  dragClone.style.display='none';
+  document.querySelectorAll('.word-chip.dragging').forEach(function(c){c.classList.remove('dragging');});
+  var t=e.changedTouches[0];
+  handleDrop(document.elementFromPoint(t.clientX,t.clientY));
+  dragItem=null;
+});
+
+function setupDropZone(dz){
+  dz.addEventListener('mouseover',function(){if(dragItem)dz.classList.add('over');});
+  dz.addEventListener('mouseout',function(){dz.classList.remove('over');});
+}
+
+/* ---- DROP LOGIC ---- */
+function handleDrop(el){
+  var dz=el&&el.closest?el.closest('.drop-zone'):null;
+  if(!dz||dz.classList.contains('matched'))return;
+  dz.classList.remove('over');
+
+  if(dz.dataset.word===dragItem){
+    dz.classList.add('matched');
+    dz.textContent=dragItem;
+    var imgCard=document.querySelector('.img-card[data-word="'+dragItem+'"]');
+    if(imgCard)imgCard.classList.add('correct');
+    var chip=document.querySelector('.word-chip[data-word="'+dragItem+'"]');
+    if(chip)chip.classList.add('used');
+    playCorrect();
+    lightStar(matched);
+    matched++;
+    if(matched===5)setTimeout(showWin,700);
+  } else {
+    playWrong();
+    var imgCard2=document.querySelector('.img-card[data-word="'+dz.dataset.word+'"]');
+    if(imgCard2){
+      imgCard2.classList.add('wrong-flash');
+      setTimeout(function(){imgCard2.classList.remove('wrong-flash');},400);
+    }
+  }
+}
+
+function lightStar(i){
+  var stars=document.querySelectorAll('.star');
+  if(stars[i])stars[i].classList.add('lit');
+}
+
+/* ---- WIN ---- */
+function showWin(){
+  playWin();
+  document.getElementById('game-screen').style.display='none';
+  document.getElementById('win-screen').classList.add('show');
+  spawnConfetti();
+}
+
+function spawnConfetti(){
+  var ws=document.getElementById('win-screen');
+  ws.querySelectorAll('.cp').forEach(function(c){c.remove();});
+  var colors=['#f9a8d4','#fbbf24','#34d399','#60a5fa','#f87171','#a78bfa','#fff','#fb923c'];
+  for(var i=0;i<80;i++){
+    var c=document.createElement('div');
+    c.className='cp';
+    c.style.background=colors[Math.floor(Math.random()*colors.length)];
+    c.style.left=Math.random()*100+'%';
+    c.style.top='-20px';
+    c.style.width=(7+Math.random()*9)+'px';
+    c.style.height=(7+Math.random()*9)+'px';
+    c.style.animationDuration=(1.5+Math.random()*2.5)+'s';
+    c.style.animationDelay=(Math.random()*0.8)+'s';
+    ws.appendChild(c);
+  }
+}
+
+initGame();
+</script>
+</body>
+</html>
